@@ -71,13 +71,34 @@ public class Solution {
 
         runfeedback run = buildroute(bandwidth);
         sol.paths = run.routesfound;
+/** well the logic is simple, I run the ben's algorithm and as always we check is there any late clients.Then if everyone passes we clearly keep the result, otherwise I use the BFS shortest paths and give each router enough bandwidth for all packets passing through it. */
+        boolean bad = false;
+        for (Client cli : clients) {
+            boolean lat = run.routetime.get(cli.id) > usage.get(cli.id);
+            if (lat) {
+                bad = true;
+            }
+        }
+
+        if (bad) {
+            sol.paths = oldpaths;
+            int[] cnt = new int[bandwidth.length];
+            for (ArrayList<Integer> pat : sol.paths.values()) {
+                for (int pos = 1; pos < pat.size() - 1; pos++) {
+                    int nod = pat.get(pos);
+                    cnt[nod]++;
+                }
+            }
+            for (int nod = 0; nod < bandwidth.length; nod++) {
+                bandwidth[nod] = Math.max(this.bandwidths.get(nod), cnt[nod]);
+            }
+        }
+
 
         for (int fill = 0; fill < bandwidth.length; fill++) {
             sol.bandwidths.add(bandwidth[fill]);
         }
 
-
-        sol.bandwidths = chooseBandwidths(sol, run);
 
 
         return sol;
@@ -217,96 +238,11 @@ public class Solution {
 
     }
 
-    private ArrayList<Integer> chooseBandwidths(SolutionObject base, runfeedback run) {
-
-        SolutionObject trial = new SolutionObject();
-        trial.paths = base.paths;
-        trial.bandwidths = new ArrayList<>(base.bandwidths);
-
-        HashMap<Integer, Integer> before = Simulator.run(graph, clients, base);
-
-        for (Client client : clients) {
-            boolean noComplaint = !complains(client, before);
-            if (noComplaint) {
-
-                continue;
-            }
-            for (int[] wait : run.waitatnode.get(client.id)) {
-                int node = wait[0];
-                boolean canUpgrade = node != graph.contentProvider;
-                if (canUpgrade) {
-
-
-                    trial.bandwidths.set(node, base.bandwidths.get(node) + 3);
-                }
-            }
-        }
-
-        HashMap<Integer, Integer> after = Simulator.run(graph, clients, trial);
-        float original = netRevenue(base, before);
-        float upgraded = netRevenue(trial, after);
-
-        boolean earnsMore = upgraded > original;
-        if (earnsMore) {
-            return trial.bandwidths;
-        }
-        return base.bandwidths;
-    }
-
-    private boolean complains(Client client, Map<Integer, Integer> delays) {
-
-        int distance = info.shortestDelays.get(client.id);
-        return delays.get(client.id) > client.beta * distance;
-    }
-
-    public float legalPenalty(Map<Integer, Integer> delays) {
-        int allComplaints = 0;
-        int fccComplaints = 0;
-        int fccSize = 0;
-
-
-        for (Client client : clients) {
-            boolean fcc = client.isFcc;
-            if (fcc) {
-
-                fccSize++;
-            }
-            boolean complained = complains(client, delays);
-            if (complained) {
-                allComplaints++;
-            }
-            boolean fccComplaint = fcc && complained;
-            if (fccComplaint) {
-                fccComplaints++;
-            }
-        }
-        float lawsuit = penalty(allComplaints, clients.size(), info.rho1, info.lawsuit);
-
-        float fccFine = penalty(fccComplaints, fccSize, info.rho2, info.fccFine);
-        return lawsuit + fccFine;
-    }
-
-    private float penalty(int count, int size, float ratio, float fine) {
-        int limit = (int) (ratio * size);
-        boolean fineDue = count >= limit;
-        if (fineDue) {
-            return -fine;
-        }
-        return 0;
-    }
-
-    private float netRevenue(SolutionObject plan, HashMap<Integer, Integer> delays) {
-
-
-        float income = Revenue.revenue(info, plan, delays, false, false, true);
-        return income + legalPenalty(delays);
-    }
-
     private void addtopq(int time, int node) {
 
         if (time >= newpq.length) {
-            newpq = Arrays.copyOf(newpq, newpq.length * 15);
-            pqneededsize = Arrays.copyOf(pqneededsize, pqneededsize.length * 15);
+            newpq = Arrays.copyOf(newpq, Math.max(time + 1, newpq.length * 15));
+            pqneededsize = Arrays.copyOf(pqneededsize, Math.max(time + 1, pqneededsize.length * 15));
 
 
         }
